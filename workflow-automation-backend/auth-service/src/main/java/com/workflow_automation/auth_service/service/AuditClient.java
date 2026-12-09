@@ -13,10 +13,16 @@ public class AuditClient {
 
     private final RestClient restClient;
 
-    public AuditClient(@Value("${audit.service.url:http://localhost:8086/api/audit}") String auditServiceUrl) {
-        this.restClient = RestClient.builder()
-                .baseUrl(auditServiceUrl)
-                .build();
+    public AuditClient(
+            @Value("${audit.service.url:http://localhost:8086/api/audit}") String auditServiceUrl,
+            @Value("${internal.service.secret:${INTERNAL_SERVICE_SECRET:}}") String internalSecret
+    ) {
+        RestClient.Builder builder = RestClient.builder()
+                .baseUrl(auditServiceUrl);
+        if (internalSecret != null && !internalSecret.isBlank()) {
+            builder.defaultHeader("X-Internal-Secret", internalSecret);
+        }
+        this.restClient = builder.build();
     }
 
     public void record(AuditLogRequest request) {

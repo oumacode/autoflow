@@ -30,6 +30,7 @@ services:
       - DB_URL=jdbc:postgresql://postgres:5432/auth_db
       - ORGANIZATION_SERVICE_URL=http://organization-service:8083/api/organizations
       - AUDIT_SERVICE_URL=http://audit-service:8085/api/audit
+      - INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:-local-dev-internal-secret}
     depends_on:
       - postgres
       - organization-service
@@ -50,6 +51,7 @@ services:
       - DB_URL=jdbc:postgresql://postgres:5432/workflow_db
       - ORGANIZATION_SERVICE_URL=http://organization-service:8083/api/organizations
       - AUDIT_SERVICE_URL=http://audit-service:8085/api/audit
+      - INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:-local-dev-internal-secret}
     depends_on:
       - postgres
     networks:
@@ -67,6 +69,7 @@ services:
       - ./workflow-automation-backend/organization-service/.env
     environment:
       - DB_URL=jdbc:postgresql://postgres:5432/organization_db
+      - INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:-local-dev-internal-secret}
     depends_on:
       - postgres
     networks:
@@ -136,6 +139,7 @@ services:
       - DB_URL=jdbc:postgresql://postgres:5432/audit_db
       - DB_USERNAME=pfa_user
       - DB_PASSWORD=pfa_password
+      - INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:-local-dev-internal-secret}
     depends_on:
       - postgres
     networks:

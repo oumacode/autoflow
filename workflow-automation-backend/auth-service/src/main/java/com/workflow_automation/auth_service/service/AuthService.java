@@ -126,8 +126,15 @@ public class AuthService {
         try {
             emailService.sendVerificationEmail(savedUser.getEmail(), verificationLink);
         } catch (Exception e) {
-            log.error("Email send failed for userId={}, deleting user", savedUser.getId());
-            userRepository.delete(savedUser);
+            log.error("Email send failed for userId={}, rolling back user registration: {}", savedUser.getId(), e.getMessage());
+            if (savedUser.getOrganizationId() != null) {
+                try {
+                    organizationClient.removeMember(savedUser.getOrganizationId(), savedUser.getId());
+                } catch (Exception cleanupEx) {
+                    log.warn("Failed to remove org member during rollback for userId={}: {}", savedUser.getId(), cleanupEx.getMessage());
+                }
+            }
+            userRepository.hardDeleteById(savedUser.getId());
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Impossible d'envoyer l'email de verification. Veuillez verifier que l'adresse email est valide.");
         }

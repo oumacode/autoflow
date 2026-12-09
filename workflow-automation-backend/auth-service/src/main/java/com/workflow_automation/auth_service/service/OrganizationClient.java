@@ -18,10 +18,16 @@ public class OrganizationClient {
 
     private final RestClient restClient;
 
-    public OrganizationClient(@Value("${organization.service.url:http://localhost:8083/api/organizations}") String organizationServiceUrl) {
-        this.restClient = RestClient.builder()
-                .baseUrl(organizationServiceUrl)
-                .build();
+    public OrganizationClient(
+            @Value("${organization.service.url:http://localhost:8083/api/organizations}") String organizationServiceUrl,
+            @Value("${internal.service.secret:${INTERNAL_SERVICE_SECRET:}}") String internalSecret
+    ) {
+        RestClient.Builder builder = RestClient.builder()
+                .baseUrl(organizationServiceUrl);
+        if (internalSecret != null && !internalSecret.isBlank()) {
+            builder.defaultHeader("X-Internal-Secret", internalSecret);
+        }
+        this.restClient = builder.build();
     }
 
     public OrganizationSummary resolveOrganization(String name, String domain) {

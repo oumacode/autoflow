@@ -13,10 +13,16 @@ public class AuthClient {
 
     private final RestClient restClient;
 
-    public AuthClient(@Value("${auth.service.url:http://localhost:8081/api/auth}") String authServiceUrl) {
-        this.restClient = RestClient.builder()
-                .baseUrl(authServiceUrl)
-                .build();
+    public AuthClient(
+            @Value("${auth.service.url:http://localhost:8081/api/auth}") String authServiceUrl,
+            @Value("${internal.service.secret:${INTERNAL_SERVICE_SECRET:}}") String internalSecret
+    ) {
+        RestClient.Builder builder = RestClient.builder()
+                .baseUrl(authServiceUrl);
+        if (internalSecret != null && !internalSecret.isBlank()) {
+            builder.defaultHeader("X-Internal-Secret", internalSecret);
+        }
+        this.restClient = builder.build();
     }
 
     public void renameDepartment(Long organizationId, String oldName, String newName) {

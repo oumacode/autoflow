@@ -1,0 +1,170 @@
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: pfa-postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:?POSTGRES_USER is required}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      - POSTGRES_DB=${POSTGRES_DB:-main_db}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./workflow-automation-backend/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - pfa-network
+
+  auth-service:
+    build:
+      context: ./workflow-automation-backend/auth-service
+      dockerfile: Dockerfile
+    container_name: pfa-auth-service
+    restart: unless-stopped
+    environment:
+      - DB_URL=jdbc:postgresql://postgres:5432/auth_db
+      - DB_USERNAME=${POSTGRES_USER:?}
+      - DB_PASSWORD=${POSTGRES_PASSWORD:?}
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET is required}
+      - INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:?INTERNAL_SERVICE_SECRET is required}
+      - ORGANIZATION_SERVICE_URL=http://organization-service:8083/api/organizations
+      - AUDIT_SERVICE_URL=http://audit-service:8085/api/audit
+      - APP_FRONTEND_URL=${APP_FRONTEND_URL:?APP_FRONTEND_URL is required}
+      - APP_BACKEND_URL=${APP_BACKEND_URL:?APP_BACKEND_URL is required}
+      - APP_MAIL_FROM=${APP_MAIL_FROM:?APP_MAIL_FROM is required}
+      - SPRING_MAIL_HOST=${SPRING_MAIL_HOST:-smtp.gmail.com}
+      - SPRING_MAIL_PORT=${SPRING_MAIL_PORT:-587}
+      - MAIL_USERNAME=${MAIL_USERNAME:-}
+      - MAIL_PASSWORD=${MAIL_PASSWORD:?MAIL_PASSWORD is required}
+      - JPA_DDL_AUTO=${JPA_DDL_AUTO:-validate}
+      - JPA_SHOW_SQL=false
+    depends_on:
+      postgres:
+        condition: service_healthy
+      organization-service:
+        condition: service_started
+    networks:
+      - pfa-network
+
+  workflow-service:
+    build:
+      context: ./workflow-automation-backend/workflow-service
+      dockerfile: Dockerfile
+    container_name: pfa-workflow-service
+    restart: unless-stopped
+    environment:
+      - DB_URL=jdbc:postgresql://postgres:5432/workflow_db
+      - DB_USERNAME=${POSTGRES_USER:?}
+      - DB_PASSWORD=${POSTGRES_PASSWORD:?}
+      - INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:?}
+      - ORGANIZATION_SERVICE_URL=http://organization-service:8083/api/organizations
+      - AUDIT_SERVICE_URL=http://audit-service:8085/api/audit
+      - APP_FRONTEND_URL=${APP_FRONTEND_URL:?}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
+      - GOOGLE_REDIRECT_URI=${GOOGLE_REDIRECT_URI:-}
+      - SLACK_CLIENT_ID=${SLACK_CLIENT_ID:-}
+      - SLACK_CLIENT_SECRET=${SLACK_CLIENT_SECRET:-}
+      - SLACK_REDIRECT_URI=${SLACK_REDIRECT_URI:-}
+      - NOTION_CLIENT_ID=${NOTION_CLIENT_ID:-}
+      - NOTION_CLIENT_SECRET=${NOTION_CLIENT_SECRET:-}
+      - NOTION_REDIRECT_URI=${NOTION_REDIRECT_URI:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - JPA_DDL_AUTO=${JPA_DDL_AUTO:-validate}
+      - JPA_SHOW_SQL=false
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - pfa-network
+
+  organization-service:
+    build:
+      context: ./workflow-automation-backend/organization-service
+      dockerfile: Dockerfile
+    container_name: pfa-organization-service
+    restart: unless-stopped
+    environment:
+      - DB_URL=jdbc:postgresql://postgres:5432/organization_db
+      - DB_USERNAME=${POSTGRES_USER:?}
+      - DB_PASSWORD=${POSTGRES_PASSWORD:?}
+      - INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:?}
+      - AUTH_SERVICE_URI=http://auth-service:8081
+      - JPA_DDL_AUTO=${JPA_DDL_AUTO:-validate}
+      - JPA_SHOW_SQL=false
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - pfa-network
+
+  audit-service:
+    build:
+      context: ./workflow-automation-backend/audit-service
+      dockerfile: Dockerfile
+    container_name: pfa-audit-service
+    restart: unless-stopped
+    environment:
+      - DB_URL=jdbc:postgresql://postgres:5432/audit_db
+      - DB_USERNAME=${POSTGRES_USER:?}
+      - DB_PASSWORD=${POSTGRES_PASSWORD:?}
+      - INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:?}
+      - JPA_DDL_AUTO=${JPA_DDL_AUTO:-validate}
+      - JPA_SHOW_SQL=false
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - pfa-network
+
+  api-gateway:
+    build:
+      context: ./workflow-automation-backend/api-gateway
+      dockerfile: Dockerfile
+    container_name: pfa-api-gateway
+    restart: unless-stopped
+    environment:
+      - JWT_SECRET=${JWT_SECRET:?}
+      - CORS_ALLOWED_ORIGIN_PATTERNS=${CORS_ALLOWED_ORIGIN_PATTERNS:?CORS_ALLOWED_ORIGIN_PATTERNS is required}
+      - AUTH_SERVICE_URI=http://auth-service:8081
+      - WORKFLOW_SERVICE_URI=http://workflow-service:8082
+      - ORGANIZATION_SERVICE_URI=http://organization-service:8083
+      - AUDIT_SERVICE_URI=http://audit-service:8085
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8085/actuator/health | grep -q UP"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    depends_on:
+      - auth-service
+      - workflow-service
+      - organization-service
+      - audit-service
+    networks:
+      - pfa-network
+
+  frontend:
+    build:
+      context: ./workflow-automation-frontend
+      dockerfile: Dockerfile.prod
+      args:
+        - REACT_APP_API_BASE_URL=${REACT_APP_API_BASE_URL:-/api}
+    container_name: pfa-frontend
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-80}:80"
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    networks:
+      - pfa-network
+
+volumes:
+  postgres_data:
+
+networks:
+  pfa-network:
+    driver: bridge
