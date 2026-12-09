@@ -1,8 +1,17 @@
 server:
-  port: 8085
+  port: ${PORT:8085}
 
 jwt:
   secret: ${JWT_SECRET:mySecretKey123456789012345678901234567890}
+
+cors:
+  allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:http://localhost:*,http://127.0.0.1:*,https://*.vercel.app,https://auto-flow0.vercel.app}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
 
 spring:
   application:

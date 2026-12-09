@@ -30,6 +30,8 @@ Thumbs.db
 
 # ── Secrets safety net (applies repo-wide) ────────────────────────────────────
 .env
+.env.prod
+.env.*.local
 *.pem
 *.key
 *.p12

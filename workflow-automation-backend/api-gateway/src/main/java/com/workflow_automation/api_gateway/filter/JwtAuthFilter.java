@@ -13,9 +13,22 @@ import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 import javax.crypto.SecretKey;
+import java.util.Set;
 
 @Component
 public class JwtAuthFilter implements GlobalFilter, Ordered {
+
+    private static final Set<String> PUBLIC_AUTH_PATHS = Set.of(
+            "/api/auth/register",
+            "/api/auth/login",
+            "/api/auth/verify-email",
+            "/api/auth/verify",
+            "/api/auth/resend-verification",
+            "/api/auth/accept-invitation",
+            "/api/auth/invitations/accept",
+            "/api/auth/forgot-password",
+            "/api/auth/reset-password"
+    );
 
     @Value("${jwt.secret}")
     private String secret;
@@ -33,11 +46,29 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
             return chain.filter(exchange);
         }
 
-        if (path.startsWith("/api/auth/") || path.matches("^/api/integrations/.+/callback$")) {
-            return chain.filter(exchange);
+        // Never expose internal service-to-service routes through the public gateway
+        if (path.contains("/internal/") || path.endsWith("/internal")) {
+            return this.onError(exchange, "Forbidden internal endpoint", org.springframework.http.HttpStatus.FORBIDDEN);
         }
 
-        String authHeader = request.getHeaders().getFirst("Authorization");
+        // Strip any client-supplied trust headers so callers cannot spoof identity or internal auth
+        ServerHttpRequest sanitizedRequest = request.mutate()
+                .headers(headers -> {
+                    headers.remove("X-User-Id");
+                    headers.remove("X-Role");
+                    headers.remove("X-Organization-Id");
+                    headers.remove("X-Internal-Secret");
+                })
+                .build();
+
+        if (PUBLIC_AUTH_PATHS.contains(path)
+                || path.equals("/actuator/health")
+                || path.startsWith("/actuator/health/")
+                || path.matches("^/api/integrations/.+/callback$")) {
+            return chain.filter(exchange.mutate().request(sanitizedRequest).build());
+        }
+
+        String authHeader = sanitizedRequest.getHeaders().getFirst("Authorization");
 
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
             return this.onError(exchange, "Authorization header is missing or invalid", org.springframework.http.HttpStatus.UNAUTHORIZED);
@@ -56,7 +87,7 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
             String role = claims.get("role", String.class);
             String organizationId = String.valueOf(claims.get("organizationId"));
 
-            ServerHttpRequest mutatedRequest = request.mutate()
+            ServerHttpRequest mutatedRequest = sanitizedRequest.mutate()
                     .header("X-User-Id", userId)
                     .header("X-Role", role != null ? role : "USER")
                     .header("X-Organization-Id", organizationId)

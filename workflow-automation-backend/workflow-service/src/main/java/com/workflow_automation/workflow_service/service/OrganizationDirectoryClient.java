@@ -14,11 +14,15 @@ public class OrganizationDirectoryClient {
     private final RestClient restClient;
 
     public OrganizationDirectoryClient(
-            @Value("${organization.service.url:http://localhost:8083/api/organizations}") String organizationServiceUrl
+            @Value("${organization.service.url:http://localhost:8083/api/organizations}") String organizationServiceUrl,
+            @Value("${internal.service.secret:${INTERNAL_SERVICE_SECRET:}}") String internalSecret
     ) {
-        this.restClient = RestClient.builder()
-                .baseUrl(organizationServiceUrl)
-                .build();
+        RestClient.Builder builder = RestClient.builder()
+                .baseUrl(organizationServiceUrl);
+        if (internalSecret != null && !internalSecret.isBlank()) {
+            builder.defaultHeader("X-Internal-Secret", internalSecret);
+        }
+        this.restClient = builder.build();
     }
 
     public OrganizationMemberResponse getMember(Long organizationId, Long userId) {

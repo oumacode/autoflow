@@ -3,7 +3,7 @@ WORKDIR /app
 COPY pom.xml .
 RUN mvn dependency:go-offline -B || true
 COPY src ./src
-RUN mvn clean package -Dmaven.test.skip=true
+RUN mvn clean package -Dmaven.test.skip=true -Dmaven.artifact.threads=1 -Dmaven.wagon.http.retryHandler.count=5
 
 FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
